@@ -4,7 +4,9 @@
 
 A grade calculator in Jetpack Compose. Enter a midterm and a final grade, choose how much the midterm counts, and get the average with its letter grade.
 
-<!-- shots -->
+| Result | Input check |
+| :---: | :---: |
+| <img src="docs/screenshots/result.png" width="220" alt="Result"> | <img src="docs/screenshots/error.png" width="220" alt="Input check"> |
 
 ## Grading scale
 
