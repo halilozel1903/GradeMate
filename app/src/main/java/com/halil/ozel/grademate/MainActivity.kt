@@ -5,157 +5,183 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-
-data class GradeResult(val text: String, val color: Color)
+import com.halil.ozel.grademate.ui.theme.GradeMateTheme
+import kotlin.math.roundToInt
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        super.onCreate(savedInstanceState)
         setContent {
-            GradeCalculatorScreen()
+            GradeMateTheme {
+                GradeCalculatorScreen()
+            }
         }
     }
 }
 
 @Composable
 fun GradeCalculatorScreen() {
-    var midtermInput by remember { mutableStateOf("") }
-    var finalInput by remember { mutableStateOf("") }
-    var gradeResult by remember { mutableStateOf<GradeResult?>(null) }
+    var midtermInput by rememberSaveable { mutableStateOf("") }
+    var finalInput by rememberSaveable { mutableStateOf("") }
+    var midtermWeight by rememberSaveable { mutableIntStateOf(40) }
 
-    var midtermError by remember { mutableStateOf<String?>(null) }
-    var finalError by remember { mutableStateOf<String?>(null) }
+    // Any change to the input clears the result, so it never belongs to older numbers.
+    var result by rememberSaveable { mutableStateOf<Int?>(null) }
 
-    var midtermWeight by remember { mutableFloatStateOf(40f) }
-    val finalWeightComputed = 100f - midtermWeight
+    val midterm = midtermInput.toGradeOrNull()
+    val final = finalInput.toGradeOrNull()
+    val focus = LocalFocusManager.current
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
+    Scaffold { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(stringResource(R.string.title), style = MaterialTheme.typography.headlineMedium)
+
+            GradeField(
+                label = stringResource(R.string.midterm_grade),
+                value = midtermInput,
+                imeAction = ImeAction.Next,
+                onValueChange = {
+                    midtermInput = it
+                    result = null
+                },
+            )
+            GradeField(
+                label = stringResource(R.string.final_grade),
+                value = finalInput,
+                imeAction = ImeAction.Done,
+                onValueChange = {
+                    finalInput = it
+                    result = null
+                },
+            )
+
+            Text(stringResource(R.string.weights, midtermWeight, 100 - midtermWeight))
+            Slider(
+                value = midtermWeight.toFloat(),
+                onValueChange = {
+                    midtermWeight = it.roundToInt()
+                    result = null
+                },
+                valueRange = 0f..100f,
+            )
+
+            Button(
+                onClick = {
+                    if (midterm != null && final != null) {
+                        result = calculateGrade(midterm, final, midtermWeight).hundredths
+                        focus.clearFocus()
+                    }
+                },
+                enabled = midterm != null && final != null,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(stringResource(R.string.calculate))
+            }
+
+            result?.let { ResultCard(Grade(it)) }
+        }
+    }
+}
+
+@Composable
+private fun GradeField(
+    label: String,
+    value: String,
+    imeAction: ImeAction,
+    onValueChange: (String) -> Unit,
+) {
+    val isError = value.isNotEmpty() && value.toGradeOrNull() == null
+    OutlinedTextField(
+        value = value,
+        onValueChange = { input -> onValueChange(input.filter { it in '0'..'9' }.take(3)) },
+        label = { Text(label) },
+        isError = isError,
+        supportingText = { if (isError) Text(stringResource(R.string.grade_error)) },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = imeAction),
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+@Composable
+private fun ResultCard(grade: Grade) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = grade.letter.color, contentColor = Color.White),
+        modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
             modifier = Modifier
-                .align(Alignment.Center)
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .fillMaxWidth()
+                .padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-        Text("🎓 Grade Calculator", fontSize = 24.sp)
-
-        OutlinedTextField(
-            value = midtermInput,
-            onValueChange = {
-                midtermInput = it.filter { c -> c.isDigit() }.take(3)
-                midtermError = when {
-                    midtermInput.isBlank() -> {
-                        gradeResult = null
-                        "Midterm grade cannot be empty"
-                    }
-                    midtermInput.toIntOrNull() !in 0..100 -> "Enter a value between 0 and 100"
-                    else -> null
-                }
-            },
-            label = { Text("Midterm Grade") },
-            isError = midtermError != null,
-            keyboardOptions = KeyboardOptions.Default.copy(keyboardType = KeyboardType.Number)
-        )
-        midtermError?.let { Text(text = it, color = Color.Red, fontSize = 12.sp) }
-
-        OutlinedTextField(
-            value = finalInput,
-            onValueChange = {
-                finalInput = it.filter { c -> c.isDigit() }.take(3)
-                finalError = when {
-                    finalInput.isBlank() -> {
-                        gradeResult = null
-                        "Final grade cannot be empty"
-                    }
-                    finalInput.toIntOrNull() !in 0..100 -> "Enter a value between 0 and 100"
-                    else -> null
-                }
-            },
-            label = { Text("Final Grade") },
-            isError = finalError != null,
-            keyboardOptions = KeyboardOptions.Default.copy(keyboardType = KeyboardType.Number)
-        )
-        finalError?.let { Text(text = it, color = Color.Red, fontSize = 12.sp) }
-
-        Text("Midterm Weight: ${midtermWeight.toInt()}% — Final Weight: ${finalWeightComputed.toInt()}%")
-
-        Slider(
-            value = midtermWeight,
-            onValueChange = { midtermWeight = it },
-            valueRange = 0f..100f
-        )
-
-        Button(
-            onClick = {
-                val midtermGrade = midtermInput.trim().toFloatOrNull()
-                val finalGrade = finalInput.trim().toFloatOrNull()
-
-                if (midtermGrade == null || finalGrade == null) {
-                    gradeResult = GradeResult("Please enter valid numbers!", Color.Red)
-                } else if (midtermGrade !in 0f..100f || finalGrade !in 0f..100f) {
-                    gradeResult = GradeResult("Grades must be between 0 and 100!", Color.Red)
-                } else {
-                    val average = midtermGrade * (midtermWeight / 100f) + finalGrade * (finalWeightComputed / 100f)
-                    val (grade, color) = when (average) {
-                        in 90f..100f -> "AA" to Color(0xFF2E7D32)
-                        in 85f..<90f -> "BA" to Color(0xFF388E3C)
-                        in 80f..<85f -> "BB" to Color(0xFF66BB6A)
-                        in 70f..<80f -> "CB" to Color(0xFFFFF176)
-                        in 60f..<70f -> "CC" to Color(0xFFFFEE58)
-                        in 50f..<60f -> "DC" to Color(0xFFFFB74D)
-                        in 40f..<50f -> "DD" to Color(0xFFFFA726)
-                        else -> "FF" to Color(0xFFD32F2F)
-                    }
-                    val formatted = "Average: %.2f → Letter Grade: %s".format(average, grade)
-                    gradeResult = GradeResult(formatted, color)
-                }
-            },
-            enabled = midtermInput.isNotBlank() && finalInput.isNotBlank() && midtermError == null && finalError == null
-        ) {
-            Text("CALCULATE")
-        }
-
-        gradeResult?.let {
             Text(
-                text = it.text,
-                fontSize = 18.sp,
-                color = it.color,
-                fontWeight = FontWeight.Bold
+                text = grade.letter.name,
+                style = MaterialTheme.typography.displayMedium,
+                fontWeight = FontWeight.Bold,
             )
+            Text(stringResource(R.string.average, grade.average))
         }
+    }
+}
 
-        Spacer(modifier = Modifier.height(32.dp))
-        }
+/** Dark enough for white text on top. */
+private val LetterGrade.color: Color
+    get() = when (this) {
+        LetterGrade.AA, LetterGrade.BA, LetterGrade.BB -> Color(0xFF2E7D32)
+        LetterGrade.CB, LetterGrade.CC -> Color(0xFF8D6E00)
+        LetterGrade.DC, LetterGrade.DD -> Color(0xFFB75000)
+        LetterGrade.FF -> Color(0xFFC62828)
+    }
+
+private fun String.toGradeOrNull(): Int? = toIntOrNull()?.takeIf { it in 0..100 }
+
+@Preview(showBackground = true)
+@Composable
+private fun GradeCalculatorPreview() {
+    GradeMateTheme {
+        GradeCalculatorScreen()
     }
 }
